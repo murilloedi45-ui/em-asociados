@@ -1,0 +1,39 @@
+name: EM Cloudflare - Paquete web
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/cloudflare-build.yml'
+      - 'EM_Flutter_Supabase_2.1.zip'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter stable
+        run: |
+          git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build for root domain
+        env:
+          SUPABASE_URL: https://asqdyaobgtppmkghlxql.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_Mw44agxg0CtuSVnNQVFIqA_NFc2r-gA
+        run: |
+          mkdir app
+          unzip -q EM_Flutter_Supabase_2.1.zip -d app
+          cd app
+          flutter pub get
+          flutter test
+          flutter build web --release --base-href / --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+          test -f build/web/index.html
+          find build/web -type f -printf '%s %p\n' | sort -nr | head -15
+          python3 -c "from pathlib import Path; p=Path('build/web'); f=[x for x in p.rglob('*') if x.is_file()]; assert len(f)<=1000; assert all(x.stat().st_size<=25*1024*1024 for x in f); print('Validated',len(f),'files')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EM_ASOCIADOS_Cloudflare_Web
+          path: app/build/web/
+          retention-days: 30
