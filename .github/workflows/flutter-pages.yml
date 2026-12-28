@@ -1,0 +1,53 @@
+name: EM Flutter Web - Build and Publish
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: em-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter stable from official repository
+        run: |
+          git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Extract project and compile
+        env:
+          SUPABASE_URL: https://asqdyaobgtppmkghlxql.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_Mw44agxg0CtuSVnNQVFIqA_NFc2r-gA
+        run: |
+          mkdir app
+          unzip -q EM_Flutter_Supabase_2.1.zip -d app
+          project=$(find app -name pubspec.yaml -print -quit)
+          test -n "$project"
+          cd "$(dirname "$project")"
+          flutter --version
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
+          flutter build web --release --base-href /em-asociados/ --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+          cp -a build/web "$GITHUB_WORKSPACE/site"
+          touch "$GITHUB_WORKSPACE/site/.nojekyll"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
